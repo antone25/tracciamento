@@ -1,0 +1,942 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Tracciamento Lavorazioni</title>
+    
+    <!-- Html5-QRCode Library per scansione barcode -->
+    <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Work+Sans:wght@400;600;800&display=swap');
+        
+        :root {
+            --bg-dark: #1a1a2e;
+            --bg-card: #16213e;
+            --accent-blue: #0f3460;
+            --text-light: #eaeaea;
+            --text-muted: #a0a0a0;
+            --green-start: #00d26a;
+            --green-dark: #00a854;
+            --red-end: #ff4757;
+            --red-dark: #c0392b;
+            --yellow-scan: #ffc107;
+            --yellow-dark: #ff9800;
+            --border-radius: 16px;
+        }
+        
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            -webkit-tap-highlight-color: transparent;
+        }
+        
+        body {
+            font-family: 'Work Sans', sans-serif;
+            background: linear-gradient(135deg, var(--bg-dark) 0%, #0f0f23 100%);
+            min-height: 100vh;
+            color: var(--text-light);
+            padding: 16px;
+            padding-bottom: 100px;
+        }
+        
+        .header {
+            text-align: center;
+            padding: 20px 0;
+            border-bottom: 2px solid var(--accent-blue);
+            margin-bottom: 24px;
+        }
+        
+        .header h1 {
+            font-size: 1.8rem;
+            font-weight: 800;
+            letter-spacing: -0.5px;
+            background: linear-gradient(90deg, var(--green-start), var(--yellow-scan));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+        
+        .header .subtitle {
+            font-size: 0.9rem;
+            color: var(--text-muted);
+            margin-top: 4px;
+        }
+        
+        .card {
+            background: var(--bg-card);
+            border-radius: var(--border-radius);
+            padding: 20px;
+            margin-bottom: 16px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+        
+        .card-title {
+            font-size: 0.85rem;
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+            color: var(--text-muted);
+            margin-bottom: 12px;
+            font-weight: 600;
+        }
+        
+        /* Operatore Input */
+        .operatore-input-row {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        
+        .operatore-input-row input {
+            flex: 1;
+            padding: 18px;
+            border: 2px solid var(--accent-blue);
+            background: rgba(255, 255, 255, 0.05);
+            color: var(--text-light);
+            border-radius: 12px;
+            font-size: 1.2rem;
+            font-family: inherit;
+            font-weight: 600;
+        }
+        
+        .operatore-input-row input:focus {
+            outline: none;
+            border-color: var(--green-start);
+            background: rgba(0, 210, 106, 0.05);
+        }
+        
+        .operatore-input-row input::placeholder {
+            color: var(--text-muted);
+            font-weight: 400;
+        }
+        
+        .saved-indicator {
+            color: var(--green-start);
+            font-size: 0.9rem;
+            font-weight: 600;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+            white-space: nowrap;
+        }
+        
+        .saved-indicator.visible {
+            opacity: 1;
+        }
+        
+        /* Scanner */
+        #reader {
+            width: 100%;
+            border-radius: 12px;
+            overflow: hidden;
+            margin-bottom: 12px;
+        }
+        
+        #reader video {
+            border-radius: 12px;
+        }
+        
+        .scan-btn {
+            width: 100%;
+            padding: 20px;
+            background: linear-gradient(135deg, var(--yellow-scan), var(--yellow-dark));
+            border: none;
+            border-radius: 12px;
+            color: #1a1a2e;
+            font-size: 1.2rem;
+            font-weight: 700;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+            font-family: inherit;
+            transition: all 0.2s ease;
+        }
+        
+        .scan-btn:active {
+            transform: scale(0.98);
+        }
+        
+        .scan-btn.scanning {
+            background: linear-gradient(135deg, var(--red-end), var(--red-dark));
+            color: white;
+        }
+        
+        /* Commessa Display */
+        .commessa-display {
+            background: rgba(0, 210, 106, 0.1);
+            border: 2px solid var(--green-start);
+            border-radius: 12px;
+            padding: 16px;
+            text-align: center;
+            margin-top: 12px;
+            display: none;
+        }
+        
+        .commessa-display.visible {
+            display: block;
+            animation: fadeIn 0.3s ease;
+        }
+        
+        .commessa-display .label {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        
+        .commessa-display .value {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 1.6rem;
+            font-weight: 700;
+            color: var(--green-start);
+            margin-top: 4px;
+        }
+        
+        /* Input manuale commessa */
+        .manual-input {
+            display: flex;
+            gap: 10px;
+            margin-top: 12px;
+        }
+        
+        .manual-input input {
+            flex: 1;
+            padding: 14px;
+            border: 2px solid var(--accent-blue);
+            background: rgba(255, 255, 255, 0.05);
+            color: var(--text-light);
+            border-radius: 12px;
+            font-size: 1rem;
+            font-family: 'JetBrains Mono', monospace;
+        }
+        
+        .manual-input button {
+            padding: 14px 20px;
+            background: var(--accent-blue);
+            border: none;
+            color: var(--text-light);
+            border-radius: 12px;
+            font-size: 1rem;
+            cursor: pointer;
+            font-family: inherit;
+            font-weight: 600;
+        }
+        
+        /* Fase Selection */
+        .fase-select {
+            width: 100%;
+            padding: 18px;
+            border: 2px solid var(--accent-blue);
+            background: rgba(255, 255, 255, 0.05);
+            color: var(--text-light);
+            border-radius: 12px;
+            font-size: 1.1rem;
+            font-family: inherit;
+            cursor: pointer;
+            appearance: none;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='%23a0a0a0' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: right 16px center;
+        }
+        
+        .fase-select option {
+            background: var(--bg-dark);
+            color: var(--text-light);
+        }
+        
+        /* Action Buttons */
+        .action-buttons {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+            margin-top: 8px;
+        }
+        
+        .action-btn {
+            padding: 32px 20px;
+            border: none;
+            border-radius: var(--border-radius);
+            font-size: 1.4rem;
+            font-weight: 800;
+            cursor: pointer;
+            font-family: inherit;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            transition: all 0.2s ease;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .action-btn:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+        }
+        
+        .action-btn:active:not(:disabled) {
+            transform: scale(0.96);
+        }
+        
+        .btn-inizio {
+            background: linear-gradient(135deg, var(--green-start), var(--green-dark));
+            color: white;
+            box-shadow: 0 8px 24px rgba(0, 210, 106, 0.4);
+        }
+        
+        .btn-fine {
+            background: linear-gradient(135deg, var(--red-end), var(--red-dark));
+            color: white;
+            box-shadow: 0 8px 24px rgba(255, 71, 87, 0.4);
+        }
+        
+        /* Feedback Animation */
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(0, 210, 106, 0.7); }
+            70% { box-shadow: 0 0 0 20px rgba(0, 210, 106, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(0, 210, 106, 0); }
+        }
+        
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(-10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        
+        .pulse-success {
+            animation: pulse 0.6s ease;
+        }
+        
+        /* Log Preview */
+        .log-preview {
+            max-height: 200px;
+            overflow-y: auto;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.75rem;
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 8px;
+            padding: 12px;
+            margin-top: 12px;
+        }
+        
+        .log-entry {
+            padding: 8px 0;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .log-entry:last-child {
+            border-bottom: none;
+        }
+        
+        .log-entry .time {
+            color: var(--text-muted);
+        }
+        
+        .log-entry .action {
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-weight: 600;
+        }
+        
+        .log-entry .action.start {
+            background: rgba(0, 210, 106, 0.2);
+            color: var(--green-start);
+        }
+        
+        .log-entry .action.end {
+            background: rgba(255, 71, 87, 0.2);
+            color: var(--red-end);
+        }
+        
+        .log-entry .info {
+            flex: 1;
+            text-align: center;
+        }
+        
+        /* Export Buttons */
+        .export-buttons {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+        }
+        
+        .export-btn {
+            padding: 16px;
+            border: 2px solid var(--accent-blue);
+            background: transparent;
+            color: var(--text-light);
+            border-radius: 12px;
+            font-size: 0.95rem;
+            font-weight: 600;
+            cursor: pointer;
+            font-family: inherit;
+            transition: all 0.2s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+        
+        .export-btn:active {
+            transform: scale(0.96);
+        }
+        
+        .export-btn.primary {
+            background: var(--accent-blue);
+            border-color: var(--green-start);
+        }
+        
+        .clear-btn {
+            grid-column: span 2;
+            background: rgba(255, 71, 87, 0.1);
+            border-color: var(--red-end);
+            color: var(--red-end);
+        }
+        
+        /* Counter Badge */
+        .counter-badge {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            background: var(--green-start);
+            color: var(--bg-dark);
+            font-weight: 700;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 0.9rem;
+            margin-left: 8px;
+        }
+        
+        /* Toast Notification */
+        .toast {
+            position: fixed;
+            bottom: 24px;
+            left: 50%;
+            transform: translateX(-50%) translateY(100px);
+            background: var(--bg-card);
+            color: var(--text-light);
+            padding: 16px 24px;
+            border-radius: 12px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+            z-index: 1000;
+            opacity: 0;
+            transition: all 0.3s ease;
+            border: 1px solid var(--green-start);
+        }
+        
+        .toast.visible {
+            transform: translateX(-50%) translateY(0);
+            opacity: 1;
+        }
+        
+        .toast.error {
+            border-color: var(--red-end);
+        }
+        
+        /* Active Work Indicator */
+        .active-work {
+            background: rgba(255, 193, 7, 0.1);
+            border: 2px solid var(--yellow-scan);
+            border-radius: 12px;
+            padding: 16px;
+            margin-bottom: 16px;
+            display: none;
+        }
+        
+        .active-work.visible {
+            display: block;
+            animation: fadeIn 0.3s ease;
+        }
+        
+        .active-work .title {
+            font-size: 0.8rem;
+            color: var(--yellow-scan);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 8px;
+        }
+        
+        .active-work .details {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 1rem;
+        }
+        
+        .active-work .timer {
+            font-size: 1.8rem;
+            font-weight: 700;
+            color: var(--yellow-scan);
+            margin-top: 8px;
+        }
+        
+        /* Responsive */
+        @media (max-width: 380px) {
+            .action-btn {
+                padding: 24px 16px;
+                font-size: 1.2rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <header class="header">
+        <h1>🎨 Tracciamento Lavorazioni</h1>
+        <div class="subtitle">Verniciatura • Registra Inizio e Fine</div>
+    </header>
+
+    <!-- Lavoro Attivo -->
+    <div id="activeWork" class="active-work">
+        <div class="title">⏱️ Lavoro in corso</div>
+        <div class="details">
+            <span id="activeCommessa">-</span> • <span id="activeFase">-</span>
+        </div>
+        <div class="timer" id="activeTimer">00:00:00</div>
+    </div>
+
+    <!-- Operatore -->
+    <div class="card">
+        <div class="card-title">👤 Operatore</div>
+        <div class="operatore-input-row">
+            <input type="text" id="operatoreInput" placeholder="Il tuo nome..." autocomplete="off">
+            <span class="saved-indicator" id="savedIndicator">✓ Salvato</span>
+        </div>
+    </div>
+
+    <!-- Scanner Barcode -->
+    <div class="card">
+        <div class="card-title">📷 Scansiona Commessa</div>
+        <div id="reader"></div>
+        <button class="scan-btn" id="scanBtn" onclick="toggleScanner()">
+            <span>📱</span> ATTIVA SCANNER
+        </button>
+        <div class="commessa-display" id="commessaDisplay">
+            <div class="label">Commessa Selezionata</div>
+            <div class="value" id="commessaValue">-</div>
+        </div>
+        <div class="manual-input">
+            <input type="text" id="manualCommessa" placeholder="Oppure inserisci manualmente...">
+            <button onclick="setManualCommessa()">OK</button>
+        </div>
+    </div>
+
+    <!-- Selezione Fase -->
+    <div class="card">
+        <div class="card-title">⚙️ Fase Lavorazione</div>
+        <select class="fase-select" id="faseSelect">
+            <option value="">-- Seleziona Fase --</option>
+            <option value="LAVAGGIO">🧼 Lavaggio</option>
+            <option value="SABBIATURA">🔧 Sabbiatura</option>
+            <option value="MASCHERATURA">🎭 Mascheratura</option>
+            <option value="VERNICIATURA">🎨 Verniciatura</option>
+            <option value="FORNO">🔥 Forno</option>
+            <option value="CONTROLLO">✅ Controllo Qualità</option>
+            <option value="IMBALLAGGIO">📦 Imballaggio</option>
+        </select>
+    </div>
+
+    <!-- Pulsanti Azione -->
+    <div class="card">
+        <div class="card-title">▶️ Registra</div>
+        <div class="action-buttons">
+            <button class="action-btn btn-inizio" id="btnInizio" onclick="registraInizio()" disabled>
+                INIZIO
+            </button>
+            <button class="action-btn btn-fine" id="btnFine" onclick="registraFine()" disabled>
+                FINE
+            </button>
+        </div>
+    </div>
+
+    <!-- Log e Export -->
+    <div class="card">
+        <div class="card-title">
+            📋 Registrazioni Oggi
+            <span class="counter-badge" id="logCounter">0</span>
+        </div>
+        <div class="log-preview" id="logPreview">
+            <div style="text-align: center; color: var(--text-muted); padding: 20px;">
+                Nessuna registrazione oggi
+            </div>
+        </div>
+        <div class="export-buttons" style="margin-top: 16px;">
+            <button class="export-btn primary" onclick="downloadCSV()">
+                💾 Scarica CSV
+            </button>
+            <button class="export-btn" onclick="sendEmail()">
+                ✉️ Invia Email
+            </button>
+            <button class="export-btn clear-btn" onclick="clearLogs()">
+                🗑️ Cancella Registrazioni
+            </button>
+        </div>
+    </div>
+
+    <!-- Toast -->
+    <div class="toast" id="toast"></div>
+
+    <script>
+        // ==================== STATO APPLICAZIONE ====================
+        let state = {
+            operatore: localStorage.getItem('operatore') || '',
+            currentCommessa: '',
+            currentFase: '',
+            activeWork: null, // { commessa, fase, startTime }
+            logs: JSON.parse(localStorage.getItem('logs_' + getTodayKey()) || '[]'),
+            scannerActive: false
+        };
+
+        let html5QrCode = null;
+        let timerInterval = null;
+        let saveTimeout = null;
+
+        // ==================== UTILITY ====================
+        function getTodayKey() {
+            return new Date().toISOString().split('T')[0];
+        }
+
+        function formatTime(date) {
+            return date.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        }
+
+        function formatTimestamp(date) {
+            return date.toISOString().replace('T', ' ').substring(0, 19);
+        }
+
+        function showToast(message, isError = false) {
+            const toast = document.getElementById('toast');
+            toast.textContent = message;
+            toast.className = 'toast' + (isError ? ' error' : '');
+            toast.classList.add('visible');
+            setTimeout(() => toast.classList.remove('visible'), 3000);
+        }
+
+        function saveLogs() {
+            localStorage.setItem('logs_' + getTodayKey(), JSON.stringify(state.logs));
+        }
+
+        // ==================== OPERATORE ====================
+        function initOperatore() {
+            const input = document.getElementById('operatoreInput');
+            input.value = state.operatore;
+            
+            input.addEventListener('input', () => {
+                state.operatore = input.value.trim();
+                
+                // Salvataggio con debounce
+                clearTimeout(saveTimeout);
+                saveTimeout = setTimeout(() => {
+                    localStorage.setItem('operatore', state.operatore);
+                    showSavedIndicator();
+                }, 500);
+                
+                updateButtonStates();
+            });
+            
+            input.addEventListener('blur', () => {
+                state.operatore = input.value.trim();
+                localStorage.setItem('operatore', state.operatore);
+                if (state.operatore) showSavedIndicator();
+                updateButtonStates();
+            });
+        }
+        
+        function showSavedIndicator() {
+            const indicator = document.getElementById('savedIndicator');
+            indicator.classList.add('visible');
+            setTimeout(() => indicator.classList.remove('visible'), 2000);
+        }
+
+        // ==================== SCANNER ====================
+        function toggleScanner() {
+            const btn = document.getElementById('scanBtn');
+            
+            if (state.scannerActive) {
+                stopScanner();
+            } else {
+                startScanner();
+            }
+        }
+
+        function startScanner() {
+            const btn = document.getElementById('scanBtn');
+            
+            html5QrCode = new Html5Qrcode("reader");
+            html5QrCode.start(
+                { facingMode: "environment" },
+                {
+                    fps: 10,
+                    qrbox: { width: 250, height: 100 },
+                    aspectRatio: 1.5
+                },
+                onScanSuccess,
+                onScanFailure
+            ).then(() => {
+                state.scannerActive = true;
+                btn.innerHTML = '<span>⏹️</span> FERMA SCANNER';
+                btn.classList.add('scanning');
+            }).catch(err => {
+                showToast('Errore fotocamera: ' + err, true);
+            });
+        }
+
+        function stopScanner() {
+            const btn = document.getElementById('scanBtn');
+            
+            if (html5QrCode) {
+                html5QrCode.stop().then(() => {
+                    html5QrCode.clear();
+                    state.scannerActive = false;
+                    btn.innerHTML = '<span>📱</span> ATTIVA SCANNER';
+                    btn.classList.remove('scanning');
+                });
+            }
+        }
+
+        function onScanSuccess(decodedText) {
+            // Vibrazione feedback
+            if (navigator.vibrate) navigator.vibrate(100);
+            
+            setCommessa(decodedText);
+            stopScanner();
+            showToast('✅ Codice scansionato!');
+        }
+
+        function onScanFailure(error) {
+            // Ignora errori di scansione continua
+        }
+
+        function setCommessa(code) {
+            state.currentCommessa = code;
+            document.getElementById('commessaDisplay').classList.add('visible');
+            document.getElementById('commessaValue').textContent = code;
+            document.getElementById('manualCommessa').value = '';
+            updateButtonStates();
+        }
+
+        function setManualCommessa() {
+            const input = document.getElementById('manualCommessa');
+            const code = input.value.trim().toUpperCase();
+            if (code) {
+                setCommessa(code);
+                showToast('Commessa impostata: ' + code);
+            }
+        }
+
+        // ==================== REGISTRAZIONE ====================
+        function updateButtonStates() {
+            const fase = document.getElementById('faseSelect').value;
+            state.currentFase = fase;
+            
+            const canStart = state.operatore && state.currentCommessa && fase && !state.activeWork;
+            const canEnd = state.activeWork !== null;
+            
+            document.getElementById('btnInizio').disabled = !canStart;
+            document.getElementById('btnFine').disabled = !canEnd;
+        }
+
+        function registraInizio() {
+            const now = new Date();
+            
+            state.activeWork = {
+                commessa: state.currentCommessa,
+                fase: state.currentFase,
+                startTime: now
+            };
+            
+            // Log entry
+            state.logs.push({
+                operatore: state.operatore,
+                commessa: state.currentCommessa,
+                fase: state.currentFase,
+                azione: 'START',
+                timestamp: formatTimestamp(now)
+            });
+            saveLogs();
+            
+            // UI Update
+            document.getElementById('activeWork').classList.add('visible');
+            document.getElementById('activeCommessa').textContent = state.currentCommessa;
+            document.getElementById('activeFase').textContent = state.currentFase;
+            
+            // Start timer
+            startTimer();
+            
+            updateButtonStates();
+            renderLog();
+            showToast('⏱️ Lavoro iniziato!');
+            
+            // Pulse animation
+            document.getElementById('btnInizio').classList.add('pulse-success');
+            setTimeout(() => document.getElementById('btnInizio').classList.remove('pulse-success'), 600);
+        }
+
+        function registraFine() {
+            const now = new Date();
+            
+            // Log entry
+            state.logs.push({
+                operatore: state.operatore,
+                commessa: state.activeWork.commessa,
+                fase: state.activeWork.fase,
+                azione: 'END',
+                timestamp: formatTimestamp(now)
+            });
+            saveLogs();
+            
+            // Stop timer
+            stopTimer();
+            
+            // Reset
+            state.activeWork = null;
+            document.getElementById('activeWork').classList.remove('visible');
+            
+            updateButtonStates();
+            renderLog();
+            showToast('✅ Lavoro completato!');
+        }
+
+        function startTimer() {
+            const timerEl = document.getElementById('activeTimer');
+            
+            timerInterval = setInterval(() => {
+                if (!state.activeWork) return;
+                
+                const elapsed = Math.floor((new Date() - state.activeWork.startTime) / 1000);
+                const hours = Math.floor(elapsed / 3600);
+                const minutes = Math.floor((elapsed % 3600) / 60);
+                const seconds = elapsed % 60;
+                
+                timerEl.textContent = 
+                    String(hours).padStart(2, '0') + ':' +
+                    String(minutes).padStart(2, '0') + ':' +
+                    String(seconds).padStart(2, '0');
+            }, 1000);
+        }
+
+        function stopTimer() {
+            if (timerInterval) {
+                clearInterval(timerInterval);
+                timerInterval = null;
+            }
+            document.getElementById('activeTimer').textContent = '00:00:00';
+        }
+
+        // ==================== LOG ====================
+        function renderLog() {
+            const preview = document.getElementById('logPreview');
+            const counter = document.getElementById('logCounter');
+            
+            counter.textContent = state.logs.length;
+            
+            if (state.logs.length === 0) {
+                preview.innerHTML = `
+                    <div style="text-align: center; color: var(--text-muted); padding: 20px;">
+                        Nessuna registrazione oggi
+                    </div>
+                `;
+                return;
+            }
+            
+            // Mostra ultimi 10 log (dal più recente)
+            const recentLogs = [...state.logs].reverse().slice(0, 10);
+            
+            preview.innerHTML = recentLogs.map(log => `
+                <div class="log-entry">
+                    <span class="time">${log.timestamp.split(' ')[1]}</span>
+                    <span class="info">${log.commessa} • ${log.fase}</span>
+                    <span class="action ${log.azione.toLowerCase()}">${log.azione === 'START' ? '▶' : '⏹'}</span>
+                </div>
+            `).join('');
+        }
+
+        // ==================== EXPORT ====================
+        function generateCSV() {
+            const headers = ['Data', 'Ora', 'Operatore', 'Commessa', 'Fase', 'Azione'];
+            const rows = state.logs.map(log => {
+                const [data, ora] = log.timestamp.split(' ');
+                return [data, ora, log.operatore, log.commessa, log.fase, log.azione];
+            });
+            
+            let csv = headers.join(';') + '\n';
+            csv += rows.map(row => row.join(';')).join('\n');
+            
+            return csv;
+        }
+
+        function downloadCSV() {
+            if (state.logs.length === 0) {
+                showToast('Nessun dato da esportare', true);
+                return;
+            }
+            
+            const csv = generateCSV();
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `lavorazioni_${state.operatore || 'tutti'}_${getTodayKey()}.csv`;
+            a.click();
+            
+            URL.revokeObjectURL(url);
+            showToast('📥 File CSV scaricato!');
+        }
+
+        function sendEmail() {
+            if (state.logs.length === 0) {
+                showToast('Nessun dato da inviare', true);
+                return;
+            }
+            
+            const csv = generateCSV();
+            const subject = encodeURIComponent(`Lavorazioni ${state.operatore || ''} - ${getTodayKey()}`);
+            const body = encodeURIComponent(
+                `Report lavorazioni del ${getTodayKey()}\n` +
+                `Operatore: ${state.operatore || 'N/D'}\n` +
+                `Registrazioni: ${state.logs.length}\n\n` +
+                `--- DATI CSV ---\n\n` +
+                csv
+            );
+            
+            window.location.href = `mailto:?subject=${subject}&body=${body}`;
+            showToast('📧 Apro client email...');
+        }
+
+        function clearLogs() {
+            if (state.logs.length === 0) return;
+            
+            if (confirm('Sei sicuro di voler cancellare tutte le registrazioni di oggi?')) {
+                state.logs = [];
+                saveLogs();
+                renderLog();
+                showToast('🗑️ Registrazioni cancellate');
+            }
+        }
+
+        // ==================== INIT ====================
+        function init() {
+            initOperatore();
+            renderLog();
+            updateButtonStates();
+            
+            // Event listener per cambio fase
+            document.getElementById('faseSelect').addEventListener('change', updateButtonStates);
+            
+            // Enter su input commessa
+            document.getElementById('manualCommessa').addEventListener('keypress', e => {
+                if (e.key === 'Enter') setManualCommessa();
+            });
+            
+            // Check per lavori attivi precedenti (in caso di refresh)
+            // In produzione si potrebbe salvare anche activeWork in localStorage
+        }
+
+        // Start
+        init();
+    </script>
+</body>
+</html>
